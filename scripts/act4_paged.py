@@ -196,21 +196,24 @@ def main() -> int:
         server.attach_emitter(emitter)
 
         httpd = None
+        meta = {
+            "act": 4,
+            "name": workload.name,
+            "model_id": config.model_id,
+            "dtype": config.dtype,
+            "device": config.device,
+            "seed": args.seed,
+            "kv_mode": mode,
+            "block_size": args.block_size,
+            "total_blocks": args.total_blocks,
+        }
+        (out_dir / "meta.json").write_text(
+            json.dumps(meta, indent=2) + "\n", encoding="utf-8"
+        )
         dashboard_url = None
         if args.dashboard:
             from dashboard.server import start_live_server
 
-            meta = {
-                "act": 4,
-                "name": workload.name,
-                "model_id": config.model_id,
-                "dtype": config.dtype,
-                "device": config.device,
-                "seed": args.seed,
-                "kv_mode": mode,
-                "block_size": args.block_size,
-                "total_blocks": args.total_blocks,
-            }
             try:
                 httpd, dashboard_url = start_live_server(
                     emitter,

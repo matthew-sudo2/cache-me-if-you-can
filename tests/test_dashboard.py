@@ -180,3 +180,95 @@ def test_export_inlines_css_js_and_payload(tmp_path):
     assert "<\\/script> marker" in html
     assert ".user-card" in html
     assert "state-badge" in html
+
+
+def test_build_replay_payload_prefers_meta_json(tmp_path):
+    run_dir = _sample_run(tmp_path)
+    meta = {
+        "act": 4,
+        "name": "paged_kv_run",
+        "model_id": "Qwen/Qwen2.5-1.5B",
+        "dtype": "bfloat16",
+        "device": "cuda",
+        "seed": 7,
+        "kv_mode": "paged",
+        "block_size": 16,
+        "total_blocks": 128,
+    }
+    (run_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    payload = build_replay_payload(run_dir)
+    assert payload["meta"] == meta
+
+
+def test_build_replay_payload_falls_back_to_summary_json(tmp_path):
+    run_dir = _sample_run(tmp_path)
+    assert not (run_dir / "meta.json").exists()
+
+    payload = build_replay_payload(run_dir)
+    assert payload["meta"] == {
+        "act": 0,
+        "name": "synthetic",
+        "model_id": "tiny",
+        "dtype": "bfloat16",
+        "device": "cuda",
+        "seed": 0,
+    }
+
+
+def test_export_inlines_meta_json_fields(tmp_path):
+    run_dir = _sample_run(tmp_path)
+    meta = {
+        "act": 5,
+        "name": "preempt_swap",
+        "model_id": "Qwen/Qwen2.5-1.5B",
+        "dtype": "bfloat16",
+        "device": "cuda",
+        "seed": 0,
+        "preempt_mode": "swap",
+        "block_size": 16,
+        "total_blocks": 64,
+    }
+    (run_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    html = render_export_html(build_replay_payload(run_dir))
+    assert '"preempt_mode": "swap"' in html
+    assert '"total_blocks": 64' in html
+    assert '"name": "preempt_swap"' in html
+
+
+def test_act_scripts_write_meta_json_outside_dashboard_branch():
+    import ast
+
+    scripts = [
+        "act0_baseline.py",
+        "act1_oom.py",
+        "act2_batching.py",
+        "act3_chunked.py",
+        "act4_paged.py",
+        "act5_preempt.py",
+        "act6_prefix.py",
+        "act7_admission.py",
+        "finale_unified.py",
+    ]
+    for name in scripts:
+        src = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=name)
+        in_dashboard_if = set()
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.If)
+                and isinstance(node.test, ast.Attribute)
+                and node.test.attr == "dashboard"
+            ):
+                for child in ast.walk(node):
+                    in_dashboard_if.add(id(child))
+
+        writes_meta = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and node.value == "meta.json"
+            and id(node) not in in_dashboard_if
+        ]
+        assert writes_meta, f"{name} must write meta.json outside `if args.dashboard:`"

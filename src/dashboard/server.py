@@ -50,6 +50,18 @@ def build_replay_payload(run_dir: str | Path) -> dict:
             "generate events and telemetry."
         )
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    meta_path = run_dir / "meta.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    else:
+        meta = {
+            "act": summary.get("act"),
+            "name": summary.get("name"),
+            "model_id": summary.get("model_id"),
+            "dtype": summary.get("dtype"),
+            "device": summary.get("device"),
+            "seed": summary.get("seed"),
+        }
     events = load_jsonl(events_path)
     ticks = load_jsonl(telemetry_path)
     events.sort(key=lambda r: (r["t"], r.get("seq", 0)))
@@ -60,14 +72,7 @@ def build_replay_payload(run_dir: str | Path) -> dict:
     duration = max(end_times) or 1.0
     return {
         "mode": "replay",
-        "meta": {
-            "act": summary.get("act"),
-            "name": summary.get("name"),
-            "model_id": summary.get("model_id"),
-            "dtype": summary.get("dtype"),
-            "device": summary.get("device"),
-            "seed": summary.get("seed"),
-        },
+        "meta": meta,
         "summary": summary,
         "events": events,
         "ticks": ticks,

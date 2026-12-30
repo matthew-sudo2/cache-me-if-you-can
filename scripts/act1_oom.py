@@ -166,20 +166,23 @@ def main() -> int:
     server.attach_emitter(emitter)
 
     httpd = None
+    meta = {
+        "act": 1,
+        "name": workload.name,
+        "model_id": config.model_id,
+        "dtype": config.dtype,
+        "device": config.device,
+        "seed": args.seed,
+        "vram_fraction": fraction,
+        "hogs": args.hogs,
+    }
+    (out_dir / "meta.json").write_text(
+        json.dumps(meta, indent=2) + "\n", encoding="utf-8"
+    )
     dashboard_url = None
     if args.dashboard:
         from dashboard.server import start_live_server
 
-        meta = {
-            "act": 1,
-            "name": workload.name,
-            "model_id": config.model_id,
-            "dtype": config.dtype,
-            "device": config.device,
-            "seed": args.seed,
-            "vram_fraction": fraction,
-            "hogs": args.hogs,
-        }
         try:
             httpd, dashboard_url = start_live_server(
                 emitter,
